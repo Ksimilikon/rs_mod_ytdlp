@@ -59,6 +59,31 @@ and adds it to the library.
 Settings are saved to `<config>/mods/rs_mod_ytdlp.conf`; partial downloads
 go to `<cache>/rs_mod_ytdlp`, never to the music folder.
 
+## Windows x64 builds
+
+Run from the mod repository with the Rust MSVC toolchain and C++ Build Tools.
+The core sources must match the Dream Player build and contain `mod_sys`
+and `api`. The script defaults to `../rs_dream_player`. Use
+`-CoreSource <path>` to select a different checkout or the prepared source
+directory produced by the Windows frontend's `scripts/build-core.ps1`.
+
+```powershell
+.\scripts\build-windows.ps1           # standard, uses PATH or configured paths
+.\scripts\build-windows.ps1 -Bundled  # embeds Windows tools in the DLL
+```
+
+- Standard DLL: `target/windows-standard/rs_mod_ytdlp.dll`.
+- Bundled DLL: `target/windows-bundled/rs_mod_ytdlp.dll`. The build links
+  the C runtime statically and downloads and verifies yt-dlp, Deno, FFmpeg
+  and FFprobe. Keep the accompanying
+  `third-party` notices with any distributed copy.
+
+In Dream Player, use **Mods → Add mod**, select the DLL, start it and open the
+**YouTube** tab. With the bundled DLL, leave the executable paths blank to use
+the embedded copies. The first search, preview or download extracts them into
+`<cache>/rs_mod_ytdlp/tools` and runs them as Windows processes. This requires
+no system installation, administrator rights or changes to `PATH`.
+
 ## Platforms
 
 | platform | how the mod gets in | yt-dlp |

@@ -21,6 +21,8 @@
 //! [yt-dlp]: https://github.com/yt-dlp/yt-dlp
 
 mod browse;
+#[cfg(all(windows, feature = "bundled-tools"))]
+mod bundle;
 pub mod clean;
 mod core_api;
 pub mod search;
@@ -366,6 +368,38 @@ fn opt_path(s: &str) -> Option<PathBuf> {
     (!s.is_empty()).then(|| PathBuf::from(s))
 }
 
+struct Tools {
+    ytdlp: PathBuf,
+    ffmpeg: Option<PathBuf>,
+    extra_args: Vec<String>,
+}
+
+fn resolve_tools(_host: &Host, s: &Settings) -> Result<Tools, String> {
+    let ytdlp = opt_path(&s.ytdlp_path);
+    let ffmpeg = opt_path(&s.ffmpeg_path);
+    let extra_args = s.extra_args.split_whitespace().map(str::to_owned);
+
+    #[cfg(all(windows, feature = "bundled-tools"))]
+    let (ytdlp, ffmpeg, extra_args) = {
+        let cache = core_api::get_dir(_host, core_api::Dir::Cache)?;
+        let dir = bundle::prepare(&cache)?;
+        let deno = dir.join("deno.exe");
+        (
+            ytdlp.or_else(|| Some(dir.join("yt-dlp.exe"))),
+            ffmpeg.or(Some(dir)),
+            [format!("--js-runtimes=deno:{}", deno.display())]
+                .into_iter()
+                .chain(extra_args),
+        )
+    };
+
+    Ok(Tools {
+        ytdlp: ytdlp.unwrap_or_else(|| "yt-dlp".into()),
+        ffmpeg,
+        extra_args: extra_args.collect(),
+    })
+}
+
 fn run_job(shared: &Shared, job: Job) {
     if cancelled(shared, &job) {
         return;
@@ -399,11 +433,16 @@ fn run_job(shared: &Shared, job: Job) {
 /// yt-dlp options from the settings; checks ffmpeg. The string is a note
 /// for the status line (what was skipped for lack of ffmpeg).
 fn dl_options(
+    host: &Host,
     s: &Settings,
     out_dir: PathBuf,
     temp_dir: Option<PathBuf>,
 ) -> Result<(DlOptions, String), String> {
-    let ffmpeg = opt_path(&s.ffmpeg_path);
+    let Tools {
+        ytdlp,
+        ffmpeg,
+        extra_args,
+    } = resolve_tools(host, s)?;
     let mut note = String::new();
     let (mut embed_metadata, mut embed_thumbnail) = (s.embed_metadata, s.embed_thumbnail);
     if (s.format.needs_ffmpeg() || embed_metadata || embed_thumbnail)
@@ -422,7 +461,7 @@ fn dl_options(
     }
 
     let opts = DlOptions {
-        ytdlp: opt_path(&s.ytdlp_path).unwrap_or_else(|| "yt-dlp".into()),
+        ytdlp,
         ffmpeg,
         format: s.format,
         embed_metadata,
@@ -430,7 +469,7 @@ fn dl_options(
         single_video: s.clean.playlist,
         out_dir,
         temp_dir,
-        extra_args: s.extra_args.split_whitespace().map(str::to_owned).collect(),
+        extra_args,
     };
     Ok((opts, note))
 }
@@ -453,7 +492,7 @@ fn download(shared: &Shared, job: &Job) -> Result<Option<(String, Vec<PathBuf>)>
     if let Some(t) = &temp_dir {
         let _ = std::fs::create_dir_all(t);
     }
-    let (opts, note) = dl_options(s, out_dir, temp_dir)?;
+    let (opts, note) = dl_options(host, s, out_dir, temp_dir)?;
     if cancelled(shared, job) {
         return Ok(None);
     }

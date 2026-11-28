@@ -467,12 +467,20 @@ impl Ui {
             },
             input(
                 &mut labels,
-                "yt-dlp executable (empty: yt-dlp from PATH)",
+                if cfg!(all(windows, feature = "bundled-tools")) {
+                    "yt-dlp executable (empty: bundled yt-dlp)"
+                } else {
+                    "yt-dlp executable (empty: yt-dlp from PATH)"
+                },
                 &ytdlp,
             ),
             input(
                 &mut labels,
-                "ffmpeg executable or folder (empty: from PATH)",
+                if cfg!(all(windows, feature = "bundled-tools")) {
+                    "ffmpeg executable or folder (empty: bundled FFmpeg)"
+                } else {
+                    "ffmpeg executable or folder (empty: from PATH)"
+                },
                 &ffmpeg,
             ),
             input(

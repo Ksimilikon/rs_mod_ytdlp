@@ -13,10 +13,16 @@ description = "dream_player mod: downloads audio from YouTube with yt-dlp into t
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+bundled-tools = ["dep:tempfile"]
+
 [dependencies]
 # only the ABI types and `export_mod!`; a mod never links the core itself.
 mod_sys = { path = "../rs_dream_player/mod_sys" }
 url = "2.5"
+
+[target.'cfg(windows)'.dependencies]
+tempfile = { version = "3", optional = true }
 
 # killing yt-dlp together with its children (ffmpeg): process group + kill.
 [target.'cfg(unix)'.dependencies]

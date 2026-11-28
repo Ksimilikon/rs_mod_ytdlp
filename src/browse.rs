@@ -14,7 +14,7 @@
 //! - unsaved previews are deleted on a new search and when the mod stops.
 
 use crate::{
-    Job, Shared, core_api, lock, opt_path,
+    Job, Shared, core_api, lock, resolve_tools,
     search::{self, Hit},
     settings::Settings,
     ytdlp::{self, Event},
@@ -356,16 +356,19 @@ pub fn run_task(shared: &Shared, msg: TaskMsg) {
 }
 
 fn run_search(shared: &Shared, generation: u64, query: &str, s: &Settings) {
-    let ytdlp = opt_path(&s.ytdlp_path).unwrap_or_else(|| "yt-dlp".into());
-    let extra: Vec<String> = s.extra_args.split_whitespace().map(str::to_owned).collect();
-    let found = search::search(
-        &ytdlp,
-        s.search_source,
-        query,
-        s.search_count,
-        &extra,
-        &shared.browse_running,
-    );
+    let found = resolve_tools(&shared.host, s).and_then(|tools| {
+        if !current(shared, generation) {
+            return Ok(Vec::new());
+        }
+        search::search(
+            &tools.ytdlp,
+            s.search_source,
+            query,
+            s.search_count,
+            &tools.extra_args,
+            &shared.browse_running,
+        )
+    });
     let mut r = lock(&shared.results);
     if !current(shared, generation) {
         return;
@@ -403,7 +406,10 @@ fn run_fetch(shared: &Shared, generation: u64, hit: &Hit, s: &Settings) {
                 let _ = std::fs::remove_file(e.path());
             }
         }
-        let (opts, _note) = crate::dl_options(s, dir, None)?;
+        let (opts, _note) = crate::dl_options(&shared.host, s, dir, None)?;
+        if !current(shared, generation) {
+            return Err("cancelled".into());
+        }
         ytdlp::download(&opts, &hit.url, &shared.browse_running, |ev| {
             if let Event::Progress(p) = ev {
                 ui.set_status(&format!("Loading for listening {p}: {}", hit.title));
